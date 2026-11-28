@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.env
+.vercel
+.DS_Store
+*.xlsx
+*.pptx
+cache/
+results/
+web/geom/
+web/exports/
+web/presets/
+web/meta.json

@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weekly Glass Delivery Plan</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <span class="eyebrow">AI Grid · synthetic network</span>
+    <h1>Weekly glass delivery plan</h1>
+  </div>
+  <div class="status" id="status">
+    <span class="pill" id="runPill">Loading…</span>
+    <span class="pill" id="checkPill"></span>
+    <span class="muted mono" id="runMeta"></span>
+    <a class="btn ghost" id="exportBtn" href="#" aria-disabled="true">Download .xlsx</a>
+  </div>
+</header>
+
+<div class="layout">
+  <aside class="side">
+    <section>
+      <div class="eyebrow">Demo presets <i data-help="presets"></i></div>
+      <div class="presets" id="presets"></div>
+    </section>
+    <section>
+      <div class="eyebrow">Scenario controls</div>
+      <label class="ctl" for="demand"><span>Demand scale <i data-help="demand"></i></span><output id="demandOut">1.0</output></label>
+      <input type="range" id="demand" min="0.5" max="2" step="0.1" value="1">
+      <div class="ctl"><span>Hub mode <i data-help="hub"></i></span></div>
+      <div class="seg" id="hubSeg"><button data-v="ALL_ACTIVE" aria-pressed="true">All hubs</button><button data-v="EDC_ONLY" aria-pressed="false">EDC only</button></div>
+      <label class="switch"><input type="checkbox" id="play"> <span>Delivery-day playground</span> <i data-help="play"></i></label>
+      <div class="sub" id="playOpts">
+        <div class="ctl"><span>Which day may go <i data-help="choice"></i></span></div>
+        <div class="seg" id="choiceSeg"><button data-v="best" aria-pressed="true">Optimiser picks</button><button data-v="test_day" aria-pressed="false">Test day only</button></div>
+        <label class="ctl" for="testDay"><span>Test day <i data-help="testDay"></i></span></label>
+        <select id="testDay"><option>Tue</option><option selected>Wed</option><option>Thu</option><option>Fri</option><option>Sat</option></select>
+        <div class="ctl"><span>Objective <i data-help="objective"></i></span></div>
+        <div class="seg" id="objSeg"><button data-v="service" aria-pressed="true">Least waiting</button><button data-v="saving" aria-pressed="false">Largest saving</button></div>
+        <label class="ctl" for="tol"><span>Tolerance <i data-help="tol"></i></span><output id="tolOut">€10</output></label>
+        <input type="range" id="tol" min="0" max="100" step="5" value="10">
+      </div>
+    </section>
+    <section>
+      <div class="eyebrow">Assumptions <i data-help="assumptions"></i></div>
+      <div class="ctl"><span>Short-notice timing <i data-help="mode"></i></span></div>
+      <div class="seg" id="modeSeg"><button data-v="R005" aria-pressed="true">R005</button><button data-v="R006" aria-pressed="false">R006</button></div>
+      <p class="hint" id="modeHint">Every packet arrives one delivery day before its appointment.</p>
+      <label class="ctl" for="tt"><span>Travel-time buffer <i data-help="tt"></i></span><output id="ttOut">×1.00</output></label>
+      <input type="range" id="tt" min="1" max="1.4" step="0.05" value="1">
+      <label class="switch"><input type="checkbox" id="trim" checked> <span>Right-size linehaul trucks</span> <i data-help="trim"></i></label>
+      <label class="switch"><input type="checkbox" id="quick"> <span>Quick solve (≈15 s)</span> <i data-help="quick"></i></label>
+    </section>
+    <section>
+      <div class="eyebrow">Network points <i data-help="points"></i></div>
+      <div class="row">
+        <button class="btn small" id="addPoint" type="button">+ Add test branch</button>
+        <button class="btn small ghost" id="resetPoints" type="button" disabled>Reset all</button>
+      </div>
+      <p class="hint" id="pointsHint">Click a branch or hub on the map to move or change it.</p>
+      <ul class="edits" id="editList"></ul>
+    </section>
+    <button class="btn primary" id="runBtn">Run scenario</button>
+    <p class="hint mono" id="matrixNote"></p>
+  </aside>
+
+  <main class="main">
+    <div class="kpis" id="kpis"></div>
+    <div class="workspace">
+      <div class="mapwrap">
+        <div class="maptools">
+          <div class="seg" id="daySeg"></div>
+          <label class="switch small"><input type="checkbox" id="changedOnly"> <span>Changed tours only</span> <i data-help="changedOnly"></i></label>
+          <label class="switch small"><input type="checkbox" id="roadGeo" checked> <span>Road geometry</span> <i data-help="roadGeo"></i></label>
+          <label class="switch small"><input type="checkbox" id="rulesOn"> <span>Rule check</span> <i data-help="rulesOn"></i></label>
+        </div>
+        <div class="mapmsgs" aria-live="polite">
+          <div class="maphint" id="mapHint" hidden><span id="mapHintText"></span> <button class="linkbtn" id="mapHintCancel" type="button">Cancel</button></div>
+            <div class="stale" id="stale" hidden>Points changed since the last run. <button class="linkbtn" id="staleRun" type="button">Run scenario</button> to re-plan.</div>
+        </div>
+        <div id="map"></div>
+        <aside class="rules" id="rules" hidden aria-label="Live rule check">
+          <div class="rh"><b>Live rule check</b><span class="mono muted" id="rulesClock"></span>
+            <button type="button" class="x" id="rulesClose" aria-label="Hide rule check">×</button></div>
+          <div class="rb" id="rulesBody"></div>
+          <div class="rf" id="rulesFoot"></div>
+        </aside>
+        <div class="replay">
+          <button class="btn icon" id="playBtn" aria-label="Play night replay">▶</button>
+          <input type="range" id="clock" min="120" max="960" step="1" value="120" aria-label="Time of night">
+          <span class="mono" id="clockOut">20:00</span>
+          <i data-help="replay"></i>
+        </div>
+        <div class="legend" id="legend"></div>
+        <div class="busy" id="busy" hidden><div class="spinner"></div><div id="busyText">Solving…</div></div>
+      </div>
+      <div class="drawer" id="drawer"></div>
+    </div>
+    <div class="tabs">
+      <div class="tabbar" role="tablist" id="tabbar"></div>
+      <div class="tabbody" id="tabbody"></div>
+    </div>
+  </main>
+</div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<div class="tip" id="tip" role="tooltip" hidden></div>
+<script src="/static/app.js"></script>
+</body>
+</html>
